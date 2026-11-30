@@ -89,8 +89,9 @@ const actionArgs: Record<string, Guard[]> = {
 export function validAction(x: unknown): x is Action {
   if (!record(x) || typeof x.type !== 'string' || !Array.isArray(x.args) || !safeValue(x) || JSON.stringify(x).length > 65536
     || !(station(x.by) || x.by === 'host')) return false;
+  if (!Object.hasOwn(actionArgs, x.type)) return false;
   const guards = actionArgs[x.type];
-  if (!guards || x.args.length > guards.length || !guards.every((guard, i) => guard((x.args as unknown[])[i] === null ? undefined : (x.args as unknown[])[i]))) return false;
+  if (x.args.length > guards.length || !guards.every((guard, i) => guard((x.args as unknown[])[i] === null ? undefined : (x.args as unknown[])[i]))) return false;
   if (x.type === 'planner/addEquipment') {
     const [, kind, variant] = x.args as [unknown, keyof typeof VARIANTS, string];
     if (!VARIANTS[kind].includes(variant)) return false;

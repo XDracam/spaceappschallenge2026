@@ -26,20 +26,20 @@ The host's browser attempts local saves. **Continue** restores a successful save
 
 ## Run locally
 
-Install Node.js and npm; the deployment configuration selects Node 20. From the repository root:
+Install Node.js 24 and pnpm 11.29.0. From the repository root:
 
 ```bash
 cd game
-npm ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
 Open the printed address. To check and inspect a production build:
 
 ```bash
-npm run typecheck
-npm run build
-npm run preview
+pnpm typecheck
+pnpm build
+pnpm preview
 ```
 
 These are existing compiler/build commands, not a test suite. [Contributor guidance and architecture](docs/current-prototype.md#working-on-the-game) explain ownership and verification. Changes to `game/` on `main` trigger the [Pages workflow](.github/workflows/pages.yml).

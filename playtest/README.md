@@ -31,7 +31,9 @@ The game has one hook for this: `game/src/core/playtestHook.ts`. It installs onl
 ## Running a round
 
 ```bash
-cd playtest && npm install
+pnpm --dir game install --frozen-lockfile
+pnpm --dir playtest install --frozen-lockfile
+cd playtest
 ```
 
 ```bash

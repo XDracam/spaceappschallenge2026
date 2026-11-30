@@ -20,8 +20,8 @@ You fix the small things a playtest round found: bugs and unclear screens. Large
 
 ## Before you finish
 
-1. `npx tsc --noEmit` in `game/` — no new errors.
-2. `npx vite build --outDir ../playtest/runs/{{ROUND}}/verify-dist --emptyOutDir` in `game/` — must succeed.
+1. `pnpm typecheck` in `game/` — no new errors.
+2. `pnpm exec vite build --outDir ../playtest/runs/{{ROUND}}/verify-dist --emptyOutDir` in `game/` — must succeed.
 3. Re-read your diff as a first-time player: does the screen now say the thing that was missing?
 
 ## Output

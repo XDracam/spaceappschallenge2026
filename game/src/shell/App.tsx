@@ -91,21 +91,21 @@ function SaveStatus() {
   const status = useStore(persistenceStatus, s => s);
   const loadIssue = useStore(saveLoadIssue, value => value);
   const [downloadStatus, setDownloadStatus] = useState('');
-  if (loadIssue) return <aside class="shell-save-warning" role="status">
+  if (loadIssue) return <div class="shell-save-warning" role="status">
     <span>{loadIssue}</span>
     <button class="shell-btn" onClick={() => setDownloadStatus(downloadSavedRecord() ? 'Save download requested.' : 'The save could not be downloaded. Check browser storage access before resetting.')}>Download saved record</button>
     <button class="shell-btn" onClick={async () => {
       if (await requestConfirmation('Reset the unreadable local save? Download a copy first if you want to keep it. Reset removes only this game’s saved record from this browser.', 'Reset saved game')) clearSaved();
     }}>Reset saved game…</button>
     {downloadStatus && <span>{downloadStatus}</span>}
-  </aside>;
-  if (syncError && (role !== 'client' || connected)) return <aside class="shell-save-warning" role="status">
+  </div>;
+  if (syncError && (role !== 'client' || connected)) return <div class="shell-save-warning" role="status">
     <span>{syncError}</span>
     <button class="shell-btn" onClick={() => syncStore.update(state => { state.error = null; })}>Dismiss</button>
-  </aside>;
+  </div>;
   if (role !== 'host' || status !== 'failed') return null;
-  return <aside class="shell-save-warning" role="status">
+  return <div class="shell-save-warning" role="status">
     <span>Local save failed. Keep this tab open; reload may lose progress.</span>
     <button class="shell-btn" onClick={retrySave}>Retry save</button>
-  </aside>;
+  </div>;
 }

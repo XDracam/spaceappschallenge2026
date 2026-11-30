@@ -36,7 +36,7 @@ The players in those rounds were AI agents. They read every word and never tire 
 
 ## Verify in the running game
 
-1. `npx tsc --noEmit` in `game/` — no errors.
+1. `pnpm typecheck` in `game/` — no errors.
 2. See your change work. Start a one-player session on the port your prompt gives you and drive it yourself:
    ```
    node playtest/harness/start.mjs --round <your package>-check --players 1 --lobby auto --minutes 15 --port <PORT>

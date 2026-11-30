@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "pnpm@11.29.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -11,11 +12,11 @@
   },
   "dependencies": {
     "peerjs": "1.5.5",
-    "preact": "10.24.3"
+    "preact": "11.2.0"
   },
   "devDependencies": {
-    "@preact/preset-vite": "2.9.1",
-    "typescript": "5.6.3",
-    "vite": "5.4.10"
+    "@preact/preset-vite": "2.10.6",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
   }
 }

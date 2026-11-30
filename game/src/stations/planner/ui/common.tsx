@@ -83,7 +83,7 @@ export function highlightPart(partId: string) {
 }
 
 /** Close a popover on a pointer-down outside `ref` or on Escape. */
-export function useOutsideClose(ref: RefObject<HTMLElement>, open: boolean, close: () => void) {
+export function useOutsideClose(ref: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {

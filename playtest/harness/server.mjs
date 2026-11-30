@@ -38,6 +38,8 @@ const LOBBY = String(opt.lobby ?? 'manual');          // manual: players connect
 const PLAYERS = Math.max(1, Math.min(4, Number(opt.players ?? 4)));
 const PORT = Number(opt.port ?? process.env.PT_PORT ?? 4700);
 const GAME_PORT = Number(opt['game-port'] ?? PORT + 10);
+const LOOPBACK = '127.0.0.1';
+const MAX_COMMAND_BYTES = 64 * 1024;
 const HEADED = !!opt.headed;
 const RUN_DIR = path.join(PLAYTEST_DIR, 'runs', ROUND);
 const DIST_DIR = opt.dist ? path.resolve(String(opt.dist)) : path.join(RUN_DIR, 'dist');
@@ -98,18 +100,49 @@ function build() {
 }
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
+
+function localHost(req, port) {
+  const host = req.headers.host;
+  return host === `${LOOPBACK}:${port}` || host === `localhost:${port}`
+    || port === 80 && (host === LOOPBACK || host === 'localhost');
+}
+
+function inside(root, file) {
+  const relative = path.relative(root, file);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+function gameFile(root, name) {
+  const file = path.resolve(root, `.${name}`);
+  if (!inside(root, file) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return null;
+  const realFile = fs.realpathSync(file);
+  return inside(root, realFile) ? realFile : null;
+}
+
 function serveGame() {
+  const root = fs.realpathSync(DIST_DIR);
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
-      const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
+      if (!localHost(req, GAME_PORT)) { res.writeHead(403).end(); return; }
+      if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }).end(); return; }
+      let url;
+      try { url = decodeURIComponent((req.url ?? '/').split('?')[0]); }
+      catch { res.writeHead(400).end(); return; }
+      if (!url.startsWith('/') || url.includes('\0')) { res.writeHead(400).end(); return; }
       if (url === '/__blank') { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>tools</title>'); return; }
-      let file = path.join(DIST_DIR, url === '/' ? 'index.html' : url);
-      if (!file.startsWith(DIST_DIR) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST_DIR, 'index.html');
+      let file;
+      try { file = gameFile(root, url) ?? gameFile(root, '/index.html'); }
+      catch { res.writeHead(404).end(); return; }
+      if (!file) { res.writeHead(404).end(); return; }
       res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-      fs.createReadStream(file).pipe(res);
+      if (req.method === 'HEAD') { res.end(); return; }
+      const stream = fs.createReadStream(file);
+      stream.on('error', () => res.destroy());
+      res.on('close', () => stream.destroy());
+      stream.pipe(res);
     });
     srv.once('error', reject);
-    srv.listen(GAME_PORT, '127.0.0.1', () => { srv.off('error', reject); resolve(srv); });
+    srv.listen(GAME_PORT, LOOPBACK, () => { srv.off('error', reject); resolve(srv); });
   });
 }
 
@@ -126,7 +159,7 @@ function findBrowser() {
   if (channel) return { channel: String(channel) };
   const expected = chromium.executablePath();
   if (expected && fs.existsSync(expected)) return { executablePath: expected };
-  throw new Error(`Playwright Chromium is missing at ${expected}. From playtest/: npm ci && npx playwright-core install chromium. Alternatively set --browser-executable PATH (PT_BROWSER_EXECUTABLE) or --browser-channel chrome/msedge (PT_BROWSER_CHANNEL) to an installed browser. No platform-specific browser is assumed.`);
+  throw new Error(`Playwright Chromium is missing at ${expected}. From playtest/: pnpm install --frozen-lockfile && pnpm exec playwright-core install chromium. Alternatively set --browser-executable PATH (PT_BROWSER_EXECUTABLE) or --browser-channel chrome/msedge (PT_BROWSER_CHANNEL) to an installed browser. No platform-specific browser is assumed.`);
 }
 
 const INIT_SCRIPT = `
@@ -579,26 +612,43 @@ async function autoLobby() {
 
 // ------------------------------------------------------------------ http api
 
-function readBody(req) {
-  return new Promise((resolve) => {
-    let b = '';
-    req.on('data', (c) => { b += c; });
-    req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } });
-  });
+async function readBody(req) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    length += chunk.length;
+    if (length > MAX_COMMAND_BYTES) { req.resume(); return null; }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, length).toString('utf8');
 }
 
 function startApi() {
   const srv = http.createServer(async (req, res) => {
     const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    // Only the local Node CLIs use this API. Reject browser origins and rebinding hosts.
+    if (!localHost(req, PORT) || req.headers.origin !== undefined) return send(403, { out: 'Local CLI requests only.' });
+    if (req.method !== 'POST') return send(405, { out: 'Use POST.' });
+    if (req.url !== '/cmd' && req.url !== '/admin') return send(404, { out: 'not found' });
+    if (req.headers['content-type']?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
+      return send(415, { out: 'Use application/json.' });
+    }
     try {
-      const body = await readBody(req);
+      const json = await readBody(req);
+      if (json === null) return send(413, { out: 'Command too large.' });
+      let body;
+      try { body = JSON.parse(json); }
+      catch { return send(400, { out: 'Invalid JSON command.' }); }
+      if (!Array.isArray(body?.argv) || !body.argv.every((arg) => typeof arg === 'string')) {
+        return send(400, { out: 'Supply command arguments as strings.' });
+      }
       if (req.url === '/cmd') {
         const p = players.find((x) => x.id === Number(body.player));
         if (!p) return send(200, { out: `There is no player "${body.player}". Players are 1 to ${PLAYERS}.` });
         // One command at a time per player, in order.
         const run = p.queue.then(async () => {
           try {
-            const out = await runCmd(p, body.argv ?? []);
+            const out = await runCmd(p, body.argv);
             return `${header(p)}\n${out}${unread(p)}`;
           } catch (e) {
             if (e instanceof UserError) return `${header(p)}\n${e.message}${unread(p)}`;
@@ -609,23 +659,21 @@ function startApi() {
         p.queue = run.catch(() => {});
         return send(200, { out: await run });
       }
-      if (req.url === '/admin') {
-        const [cmd, arg] = body.argv ?? [];
-        if (cmd === 'status') {
-          return send(200, { out: JSON.stringify({ round: ROUND, elapsed: mmss(elapsed()), left: mmss(deadline - Date.now()), timeline, players: players.map((p) => ({ id: p.id, done: p.done, ...lastSummary[p.id], ...p.stats })), chat: chat.length }, null, 2) });
-        }
-        if (cmd === 'stop') { setTimeout(() => finalize(arg ?? 'stopped by overseer'), 100); return send(200, { out: 'stopping' }); }
-        if (cmd === 'extend') { deadline += Number(arg ?? 5) * 60_000; return send(200, { out: `left ${mmss(deadline - Date.now())}` }); }
-        return send(200, { out: 'admin commands: status | stop [reason] | extend MINUTES' });
+      const [cmd, arg] = body.argv;
+      if (cmd === 'status') {
+        return send(200, { out: JSON.stringify({ round: ROUND, elapsed: mmss(elapsed()), left: mmss(deadline - Date.now()), timeline, players: players.map((p) => ({ id: p.id, done: p.done, ...lastSummary[p.id], ...p.stats })), chat: chat.length }, null, 2) });
       }
-      send(404, { out: 'not found' });
+      if (cmd === 'stop') { setTimeout(() => finalize(arg ?? 'stopped by overseer'), 100); return send(200, { out: 'stopping' }); }
+      if (cmd === 'extend') { deadline += Number(arg ?? 5) * 60_000; return send(200, { out: `left ${mmss(deadline - Date.now())}` }); }
+      return send(200, { out: 'admin commands: status | stop [reason] | extend MINUTES' });
     } catch (e) {
-      send(500, { out: String(e) });
+      console.warn('Harness API request failed:', e);
+      send(500, { out: 'Harness request failed.' });
     }
   });
   return new Promise((resolve, reject) => {
     srv.once('error', reject);
-    srv.listen(PORT, '127.0.0.1', () => { srv.off('error', reject); resolve(srv); });
+    srv.listen(PORT, LOOPBACK, () => { srv.off('error', reject); resolve(srv); });
   });
 }
 

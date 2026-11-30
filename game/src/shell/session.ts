@@ -11,7 +11,7 @@ import { DEFAULT_MISSION_ID, missionById } from '../core/mission';
 import { clearSaved, loadSaved } from '../core/persist';
 import { createGame } from '../core/state';
 import { getState, setLocalStation, startClient, startHost, startSolo, syncStore } from '../core/store';
-import type { ClientTransport, HostToClient } from '../core/protocol';
+import { validClientMessage, type ClientTransport, type HostToClient } from '../core/protocol';
 import { CodeError, ClientNetwork, HostNetwork, type InviteInfo } from '../net/webrtc';
 import {
   RoomClient, RoomHost, combineHosts, formatRoomCode, parseRoomCode,
@@ -172,8 +172,8 @@ function beginHosting(roomCode: string | null): void {
   });
   const net = combineHosts(manual, room);
   net.onMessage((peerId, msg) => {
-    if (msg.t === 'hello' && hostNet === manual) {
-      session.update((s) => { s.peerNames[peerId] = String(msg.name).slice(0, 24) || 'Player'; });
+    if (hostNet === manual && msg?.t === 'hello' && validClientMessage(msg)) {
+      session.update((s) => { s.peerNames[peerId] = msg.name || 'Player'; });
     }
   });
   startHost(net);

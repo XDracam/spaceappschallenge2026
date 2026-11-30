@@ -32,7 +32,7 @@ Anything under `game/src/` that the rework needs: reducers and rules, numbers, w
 
 ## Verify in the running game
 
-1. `npx tsc --noEmit` in `game/` — no errors.
+1. `pnpm typecheck` in `game/` — no errors.
 2. See your change work. Start a one-player session on a spare port and drive it yourself:
    ```
    node playtest/harness/start.mjs --round {{ROUND}}-check --players 1 --lobby auto --minutes 12 --port 4720

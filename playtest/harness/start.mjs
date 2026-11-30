@@ -33,7 +33,11 @@ if (fs.existsSync(runDir)) {
 fs.mkdirSync(runsDir, { recursive: true });
 
 // A harness left over from an earlier round would hold the port: refuse rather than mix rounds.
-const alive = await fetch(`http://127.0.0.1:${port}/admin`, { method: 'POST', body: JSON.stringify({ argv: ['status'] }) }).then((r) => r.ok, () => false);
+const alive = await fetch(`http://127.0.0.1:${port}/admin`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ argv: ['status'] }),
+}).then((r) => r.ok, () => false);
 if (alive) {
   console.log(`A harness is already running on port ${port}. Stop it first: node harness/ptadmin.mjs stop`);
   process.exit(1);

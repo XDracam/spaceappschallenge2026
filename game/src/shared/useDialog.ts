@@ -3,10 +3,10 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 
 interface DialogOptions {
   open: boolean;
-  root: RefObject<HTMLElement>;
+  root: RefObject<HTMLElement | null>;
   modal?: boolean;
   onClose?: () => void;
-  initialFocus?: RefObject<HTMLElement>;
+  initialFocus?: RefObject<HTMLElement | null>;
 }
 
 interface OpenDialog { root: HTMLElement; modal: boolean }

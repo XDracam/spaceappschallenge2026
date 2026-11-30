@@ -24,7 +24,7 @@ function buildIdentity(): string {
     }
   };
   walk(join(root, 'src'));
-  for (const file of ['package-lock.json', 'index.html', 'vite.config.ts']) add(join(root, file));
+  for (const file of ['package.json', 'pnpm-lock.yaml', 'index.html', 'vite.config.ts']) add(join(root, file));
   return hash.digest('hex').slice(0, 20);
 }
 
